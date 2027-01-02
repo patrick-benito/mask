@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mask",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./public/",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mask",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 3 * * *"]
+  },
+  "vars": {
+    "DESTINATIONS": "you@example.com",
+    "DEFAULT_DESTINATION": "you@example.com",
+    "ALIAS_DOMAIN": "example.com",
+    "UNKNOWN_ADDRESS_ACTION": "reject",
+    "REJECT_REASON": "Address not found",
+    "WILDCARD_MODE": "false",
+    "LOG_RETENTION_DAYS": "30",
+    "CF_ACCESS_TEAM_DOMAIN": "https://yourteam.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "",
+    "ADMIN_EMAILS": "",
+    "DEV_BYPASS_AUTH": "false"
+  }
+}

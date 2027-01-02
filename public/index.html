@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Mask</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to aliases</a>
+    <div class="app">
+      <header class="top">
+        <h1>Mask</h1>
+      </header>
+
+      <main id="main">
+        <section class="toolbar">
+          <label class="search">
+            <span class="sr">Search aliases</span>
+            <input id="search" type="search" placeholder="Search aliases" autocomplete="off" />
+          </label>
+          <div class="filters" role="tablist" aria-label="Filter aliases">
+            <button type="button" class="chip is-on" data-status="">All</button>
+            <button type="button" class="chip" data-status="active">Active</button>
+            <button type="button" class="chip" data-status="disabled">Disabled</button>
+          </div>
+          <button type="button" id="new-alias" class="primary">New alias</button>
+        </section>
+
+        <p id="banner" class="banner" hidden></p>
+        <section id="alias-list" class="list" aria-live="polite"></section>
+      </main>
+    </div>
+
+    <dialog id="create-dialog">
+      <form method="dialog" id="create-form">
+        <h2>New alias</h2>
+        <div class="alias-field">
+          <label class="sr" for="local-part">Alias</label>
+          <input id="local-part" name="localPart" autocomplete="off" spellcheck="false" required />
+          <span id="alias-domain" class="alias-domain"></span>
+        </div>
+        <label>
+          Destination
+          <select id="destination" name="destination"></select>
+        </label>
+        <div id="add-destination" class="add-dest" hidden>
+          <label>
+            Add destination
+            <div class="row">
+              <input id="new-destination" type="email" placeholder="you@example.com" />
+              <button type="button" id="add-destination-btn">Send verify</button>
+            </div>
+          </label>
+        </div>
+        <menu>
+          <button type="submit" value="cancel" formnovalidate>Cancel</button>
+          <button type="submit" value="create" class="primary">Create</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog">
+      <form method="dialog" id="delete-form">
+        <h2>Delete alias</h2>
+        <p class="dialog-copy">Delete <span id="delete-address"></span>? Mail to this alias will stop.</p>
+        <menu>
+          <button type="submit" value="cancel" formnovalidate>Cancel</button>
+          <button type="submit" value="delete" class="danger-btn">Delete</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

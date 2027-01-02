@@ -1,0 +1,65 @@
+{
+  "name": "mask",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted email alias manager on a single Cloudflare Worker",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "npm run build:dashboard",
+    "build:dashboard": "esbuild dashboard/app.ts --bundle --outfile=public/app.js --format=esm --target=es2022 --minify",
+    "deploy": "npm run db:migrations:apply && wrangler deploy",
+    "db:migrations:apply": "wrangler d1 migrations apply DB --remote",
+    "db:migrations:apply:local": "wrangler d1 migrations apply DB --local",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p dashboard/tsconfig.json && tsc --noEmit -p test/tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "cf-typegen": "wrangler types"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DESTINATIONS": {
+        "description": "Comma-separated verified destination addresses, e.g. `you@example.com`."
+      },
+      "DEFAULT_DESTINATION": {
+        "description": "Destination preselected when creating an alias. Must be one of `DESTINATIONS`."
+      },
+      "ALIAS_DOMAIN": {
+        "description": "Domain used for aliases, e.g. `example.com`."
+      },
+      "CF_ACCESS_TEAM_DOMAIN": {
+        "description": "Cloudflare Access team domain, e.g. `https://yourteam.cloudflareaccess.com`."
+      },
+      "CF_ACCESS_AUD": {
+        "description": "Application Audience (AUD) tag from the Access application that protects the dashboard."
+      },
+      "ADMIN_EMAILS": {
+        "description": "Optional comma-separated allowlist of Access emails that may use Mask."
+      }
+    }
+  },
+  "dependencies": {
+    "hono": "^4.11.4",
+    "jose": "^6.1.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/workers-types": "^5.20261229.1",
+    "@eslint/js": "^9.39.2",
+    "esbuild": "^0.27.2",
+    "eslint": "^9.39.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.52.0",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.54.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true,
+    "esbuild@0.27.7": true,
+    "esbuild@0.28.2": true,
+    "workerd@1.20260815.1": true,
+    "workerd@1.20261217.1": true,
+    "fsevents@2.3.3": true
+  }
+}
