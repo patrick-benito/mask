@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="64" height="64" alt="Mask logo">
+
 # Mask
 
 Self-hosted email aliases on a single Cloudflare Worker. Create addresses like `airbnb@example.com`, forward them to a real inbox, and turn them off when a site starts leaking mail.
