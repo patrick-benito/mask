@@ -17,14 +17,6 @@ interface Alias {
   stats?: { forwarded: number; blocked: number };
 }
 
-interface LogEntry {
-  timestamp: string;
-  sender: string;
-  subject: string;
-  action: string;
-  detail: string;
-}
-
 interface ConfigResponse {
   aliasDomain: string;
   defaultDestination: string;
@@ -69,16 +61,9 @@ function banner(message: string | null) {
   el.textContent = message;
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "Never";
-  return new Date(value).toLocaleString();
-}
-
 async function loadAll() {
-  const [me, config, stats, aliases] = await Promise.all([
-    api<{ email: string }>("/api/me"),
+  const [config, aliases] = await Promise.all([
     api<ConfigResponse>("/api/config"),
-    api<{ aliases: number; active: number; forwarded: number; blocked: number }>("/api/stats"),
     api<{ aliases: Alias[] }>(`/api/aliases?${new URLSearchParams({
       q: state.query,
       status: state.status,
@@ -87,11 +72,7 @@ async function loadAll() {
 
   state.config = config;
   state.aliases = aliases.aliases;
-  $("user-email").textContent = me.email;
-  $("stat-aliases").textContent = String(stats.aliases);
-  $("stat-active").textContent = String(stats.active);
-  $("stat-forwarded").textContent = String(stats.forwarded);
-  $("stat-blocked").textContent = String(stats.blocked);
+  fillAliasDomain();
   renderAliases();
 }
 
@@ -108,20 +89,35 @@ function renderAliases() {
       return `<article class="card" data-id="${alias.id}">
         <div>
           <div class="addr">
-            <h2>${escapeHtml(alias.address)}</h2>
+            <h2>
+              <button type="button" class="copy-addr" data-copy="${escapeHtml(alias.address)}" aria-label="Copy ${escapeHtml(alias.address)}">${escapeHtml(alias.address)}</button>
+            </h2>
             <span class="tag ${alias.enabled ? "on" : "off"}">${alias.enabled ? "Active" : "Disabled"}</span>
           </div>
-          <p>${escapeHtml(alias.note || "No note")} · ${stats.forwarded} forwarded · ${stats.blocked} blocked</p>
+          <p>${stats.forwarded} forwarded · ${stats.blocked} blocked</p>
         </div>
         <div class="actions">
-          <button type="button" data-copy="${escapeHtml(alias.address)}">Copy</button>
           <button type="button" class="switch" role="switch" aria-checked="${alias.enabled}" data-toggle="${alias.id}" aria-label="Toggle ${escapeHtml(alias.address)}"></button>
-          <button type="button" data-open="${alias.id}">Activity</button>
           <button type="button" class="danger" data-delete="${alias.id}">Delete</button>
         </div>
       </article>`;
     })
     .join("");
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function paintAliasEnabled(id: string, enabled: boolean) {
+  const card = document.querySelector<HTMLElement>(`.card[data-id="${id}"]`);
+  if (!card) return;
+  card.querySelector("[data-toggle]")?.setAttribute("aria-checked", String(enabled));
+  const tag = card.querySelector(".tag");
+  if (!tag) return;
+  tag.textContent = enabled ? "Active" : "Disabled";
+  tag.classList.toggle("on", enabled);
+  tag.classList.toggle("off", !enabled);
 }
 
 function escapeHtml(value: string): string {
@@ -133,35 +129,43 @@ function escapeHtml(value: string): string {
 }
 
 function fillDestinations() {
-  const box = $("destination-options");
+  const select = $<HTMLSelectElement>("destination");
   const destinations = state.config?.destinations ?? [];
   const selected = state.config?.defaultDestination;
-  box.innerHTML = destinations
+  select.innerHTML = destinations
     .map(
-      (item) => `<label>
-        <input type="checkbox" name="destination" value="${escapeHtml(item.email)}" ${
-          item.email === selected ? "checked" : ""
-        } ${item.verified ? "" : "disabled"} />
-        ${escapeHtml(item.email)}${item.verified ? "" : " (pending)"}
-      </label>`,
+      (item) =>
+        `<option value="${escapeHtml(item.email)}" ${item.email === selected ? "selected" : ""} ${
+          item.verified ? "" : "disabled"
+        }>${escapeHtml(item.email)}${item.verified ? "" : " (pending)"}</option>`,
     )
     .join("");
   $("add-destination").hidden = !state.config?.liveDestinations;
 }
 
-function previewAddress() {
-  const local = $<HTMLInputElement>("local-part").value.trim().toLowerCase();
-  const domain = state.config?.aliasDomain || "example.com";
-  $("preview-address").textContent = local ? `${local}@${domain}` : `alias@${domain}`;
+function fillAliasDomain() {
+  const domain = state.config?.aliasDomain || "";
+  $("alias-domain").textContent = domain ? `@${domain}` : "";
+}
+
+function confirmDelete(address: string): Promise<boolean> {
+  const dialog = $<HTMLDialogElement>("delete-dialog");
+  $("delete-address").textContent = address;
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) => {
+    const onClose = () => {
+      dialog.removeEventListener("close", onClose);
+      resolve(dialog.returnValue === "delete");
+    };
+    dialog.addEventListener("close", onClose);
+  });
 }
 
 async function openCreate() {
   fillDestinations();
+  fillAliasDomain();
   $<HTMLInputElement>("local-part").value = "";
-  $<HTMLInputElement>("note").value = "";
-  $<HTMLInputElement>("expires").value = "";
-  $<HTMLInputElement>("max-forwards").value = "";
-  previewAddress();
   $<HTMLDialogElement>("create-dialog").showModal();
   $<HTMLInputElement>("local-part").focus();
 }
@@ -172,23 +176,19 @@ async function createAlias(event: SubmitEvent) {
   if (submitter?.value !== "create") return;
   event.preventDefault();
 
-  const destinations = [...document.querySelectorAll<HTMLInputElement>('input[name="destination"]:checked')].map(
-    (input) => input.value,
-  );
-  const expires = $<HTMLInputElement>("expires").value;
-  const max = $<HTMLInputElement>("max-forwards").value;
+  const destination = $<HTMLSelectElement>("destination").value;
+  const localPart = $<HTMLInputElement>("local-part").value.trim();
+  if (!localPart) {
+    banner("Enter an alias");
+    return;
+  }
 
   try {
     await api("/api/aliases", {
       method: "POST",
       body: JSON.stringify({
-        localPart: $<HTMLInputElement>("local-part").value,
-        generate: !$<HTMLInputElement>("local-part").value.trim(),
-        prefix: $<HTMLInputElement>("note").value,
-        note: $<HTMLInputElement>("note").value,
-        destinations,
-        expiresAt: expires ? new Date(expires).toISOString() : null,
-        maxForwards: max ? Number(max) : null,
+        localPart,
+        destinations: destination ? [destination] : [],
       }),
     });
     dialog.close();
@@ -199,44 +199,9 @@ async function createAlias(event: SubmitEvent) {
   }
 }
 
-async function openDetail(id: string) {
-  const alias = state.aliases.find((item) => item.id === id);
-  if (!alias) return;
-  $("detail-address").textContent = alias.address;
-  $("detail-note").textContent = alias.note || "No note";
-  $("detail-meta").innerHTML = `
-    <dt>Destinations</dt><dd>${escapeHtml(alias.destinations.join(", "))}</dd>
-    <dt>Expires</dt><dd>${escapeHtml(formatDate(alias.expiresAt))}</dd>
-    <dt>Forwards</dt><dd>${alias.forwardCount}${alias.maxForwards ? ` / ${alias.maxForwards}` : ""}</dd>
-  `;
-  const { logs } = await api<{ logs: LogEntry[] }>(`/api/aliases/${id}/logs`);
-  $("detail-logs").innerHTML = logs.length
-    ? logs
-        .map(
-          (log) => `<li>
-            <strong>${escapeHtml(log.action)}</strong> · ${escapeHtml(formatDate(log.timestamp))}<br />
-            ${escapeHtml(log.sender)} · ${escapeHtml(log.subject || "(no subject)")}
-          </li>`,
-        )
-        .join("")
-    : `<li>No activity yet.</li>`;
-  $<HTMLDialogElement>("detail-dialog").showModal();
-}
-
 function bind() {
   $("new-alias").addEventListener("click", () => void openCreate());
-  $("generate").addEventListener("click", async () => {
-    const prefix = $<HTMLInputElement>("note").value || "alias";
-    const { localPart } = await api<{ localPart: string }>("/api/aliases/generate", {
-      method: "POST",
-      body: JSON.stringify({ prefix }),
-    });
-    $<HTMLInputElement>("local-part").value = localPart;
-    previewAddress();
-  });
-  $("local-part").addEventListener("input", previewAddress);
   $("create-form").addEventListener("submit", (event) => void createAlias(event as SubmitEvent));
-  $("close-detail").addEventListener("click", () => $<HTMLDialogElement>("detail-dialog").close());
   $("search").addEventListener("input", (event) => {
     state.query = (event.target as HTMLInputElement).value;
     void loadAll().catch((error: unknown) => banner(String(error)));
@@ -253,7 +218,6 @@ function bind() {
     const target = event.target as HTMLElement;
     const copy = target.closest<HTMLElement>("[data-copy]")?.dataset.copy;
     const toggle = target.closest<HTMLElement>("[data-toggle]")?.dataset.toggle;
-    const open = target.closest<HTMLElement>("[data-open]")?.dataset.open;
     const del = target.closest<HTMLElement>("[data-delete]")?.dataset.delete;
     try {
       if (copy) {
@@ -262,17 +226,29 @@ function bind() {
       } else if (toggle) {
         const alias = state.aliases.find((item) => item.id === toggle);
         if (!alias) return;
-        await api(`/api/aliases/${toggle}`, {
-          method: "PATCH",
-          body: JSON.stringify({ enabled: !alias.enabled }),
-        });
-        await loadAll();
-      } else if (open) {
-        await openDetail(open);
+        const next = !alias.enabled;
+        alias.enabled = next;
+        paintAliasEnabled(toggle, next);
+        try {
+          await api(`/api/aliases/${toggle}`, {
+            method: "PATCH",
+            body: JSON.stringify({ enabled: next }),
+          });
+          const hides =
+            (state.status === "active" && !next) || (state.status === "disabled" && next);
+          if (hides) {
+            await wait(220);
+            await loadAll();
+          }
+        } catch (error) {
+          alias.enabled = !next;
+          paintAliasEnabled(toggle, !next);
+          throw error;
+        }
       } else if (del) {
         const alias = state.aliases.find((item) => item.id === del);
         if (!alias) return;
-        if (!confirm(`Delete ${alias.address}? Mail to this alias will stop.`)) return;
+        if (!(await confirmDelete(alias.address))) return;
         await api(`/api/aliases/${del}`, { method: "DELETE" });
         await loadAll();
       }

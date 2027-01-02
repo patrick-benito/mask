@@ -22,18 +22,15 @@ The Worker never edits Cloudflare config at runtime. Core features do not need a
 
 ## Features
 
-- Dashboard: create a custom or generated alias, copy it, add a note, enable/disable, delete with confirm, search and filter
-- Per-alias destinations from the `DESTINATIONS` list, with `DEFAULT_DESTINATION` preselected
+- Dashboard: create an alias, click the address to copy it, enable/disable, delete with confirm, search and filter
+- Destination dropdown from the `DESTINATIONS` list, with `DEFAULT_DESTINATION` preselected
 - Optional live destination management when `CF_API_TOKEN` and `CF_ACCOUNT_ID` are set
-- Optional expiry date and max-forward count; the alias auto-disables when either limit is hit
-- Per-alias activity log: timestamp, sender, subject, action. Message bodies are never stored
-- Dashboard stats for forwards and blocks over the last 30 days
-- JSON REST API for everything the UI does
+- JSON REST API, including notes, expiry, max forwards, stats, and activity logs
 - Daily cron that expires aliases and deletes logs older than the retention window
 
 ## Deploy
 
-### 1. Create the Worker and database
+Keep real database IDs, emails, hostnames, and Access values in your local `wrangler.jsonc`. The committed file uses placeholders only.
 
 ```sh
 git clone https://github.com/patrick-benito/mask.git
@@ -42,54 +39,24 @@ npm install
 npx wrangler d1 create mask
 ```
 
-Copy the printed `database_id` into `wrangler.jsonc`. Then apply migrations and deploy:
-
-```sh
-npx wrangler d1 migrations apply mask --remote
-npx wrangler deploy
-```
-
-Or use the Deploy to Cloudflare button, then run the remote migration command once.
-
-### 2. Point a hostname at the Worker
-
-Add a custom domain such as `alias.example.com` to the Worker. The dashboard and API live on that hostname.
-
-### 3. Configure Email Routing
-
-1. Enable Email Routing on the domain that will receive aliases, for example `example.com`.
-2. Verify at least one destination address. Cloudflare only forwards to addresses already verified on the account.
-3. Keep any specific rules you already use (`me@`, `hello@`, …).
-4. Set the catch-all rule to **Send to Worker** → `mask`.
-
-Set `ALIAS_DOMAIN` to the domain that receives aliases, and `DESTINATIONS` / `DEFAULT_DESTINATION` to the verified inbox addresses.
-
-### 4. Protect the dashboard with Cloudflare Access
-
-Create an Access application for the dashboard hostname (`alias.example.com`). Then set:
-
-- `CF_ACCESS_TEAM_DOMAIN` = `https://<your-team-name>.cloudflareaccess.com`
-- `CF_ACCESS_AUD` = the application's AUD tag
-
-Mask validates the `Cf-Access-Jwt-Assertion` JWT against the team JWKS on every dashboard and `/api/*` request. Optional `ADMIN_EMAILS` further restricts which Access identities can sign in.
-
-Local `wrangler dev` bypasses auth only when `DEV_BYPASS_AUTH=true`.
-
-### 5. Local development
-
-```sh
-cp .dev.vars.example .dev.vars
-npx wrangler d1 migrations apply mask --local
-```
-
-Set `DEV_BYPASS_AUTH=true` in `.dev.vars` or `wrangler.jsonc` for local work, then:
+Put the printed `database_id` in `wrangler.jsonc`. Set `ALIAS_DOMAIN`, `DESTINATIONS`, `DEFAULT_DESTINATION`, `CF_ACCESS_TEAM_DOMAIN`, and `CF_ACCESS_AUD`. Then:
 
 ```sh
 npm run build
-npx wrangler dev
+npm run deploy
 ```
 
-Send a test message to the local email endpoint described in [Cloudflare's Email Routing docs](https://developers.cloudflare.com/email-service/observability/local-development/routing/).
+Attach a custom domain, point Email Routing catch-all at Worker `mask`, and protect the dashboard hostname with Cloudflare Access. Keep any specific mail rules you already use.
+
+Redeploy later with `npm run build` and `npx wrangler deploy`.
+
+Local:
+
+```sh
+npm run build
+npx wrangler d1 migrations apply DB --local
+npx wrangler dev --var DEV_BYPASS_AUTH:true
+```
 
 ## Configuration
 
